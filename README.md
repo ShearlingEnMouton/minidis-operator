@@ -65,13 +65,18 @@ spec:
 | Field | Default | Description |
 | --- | --- | --- |
 | `version` | `1.0.0` | Tag of the `ghcr.io/shearlingenmouton/minidis` image to run. |
-| `storage.size` | `2Gi` | Size of the persistent volume that holds the AOF. |
-| `storage.storageClassName` | cluster default | StorageClass of the persistent volume. |
+| `storage.size` | `2Gi` | Size of the persistent volume that holds the AOF. It can be increased but not decreased. |
+| `storage.storageClassName` | cluster default | StorageClass of the persistent volume. It cannot be changed after creation. |
 | `resources` | none | CPU and memory requests and limits of the minidis container. |
 | `auth` | none | Secret key that holds the password clients must send with `AUTH`. Authentication is disabled when it is not set. |
 | `fsync` | `everysec` | AOF fsync policy: `always`, `everysec` or `no`. |
 
-`storage` cannot be changed after the resource is created, because the volume claim template of a StatefulSet is immutable. The other fields can be updated; the operator applies the change to the StatefulSet, which rolls the pod.
+The volume claim template of a StatefulSet is immutable, so the operator handles storage changes itself:
+
+- Increasing `storage.size` makes the operator patch the existing persistent volume claim with the new size. The StorageClass must allow volume expansion (`allowVolumeExpansion: true`); otherwise the API server rejects the change and the operator reports it in the `Ready` condition and as an event. The volume claim template keeps the original size, and a claim that is created again from it is grown on the next reconcile.
+- Decreasing `storage.size` and changing `storage.storageClassName` are rejected by the API server.
+
+The other fields can be updated; the operator applies the change to the StatefulSet, which rolls the pod.
 
 For a `Minidis` named `<name>`, the operator creates the following objects in the same namespace:
 

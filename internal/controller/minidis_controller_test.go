@@ -23,6 +23,7 @@ import (
 	. "github.com/onsi/gomega"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	storagev1 "k8s.io/api/storage/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -258,6 +259,78 @@ var _ = Describe("Minidis Controller", func() {
 		Expect(cond.Message).To(ContainSubstring("failed to reconcile Service"))
 
 		Expect(recorder.Events).To(Receive(HavePrefix("Warning ReconcileFailed failed to reconcile Service")))
+	})
+
+	It("rejects a smaller storage size and a new StorageClass", func() {
+		key := create("immutable-storage", minidisv1alpha1.MinidisSpec{})
+
+		m := &minidisv1alpha1.Minidis{}
+		Expect(k8sClient.Get(ctx, key, m)).To(Succeed())
+		m.Spec.Storage.Size = resource.MustParse("1Gi")
+		Expect(k8sClient.Update(ctx, m)).NotTo(Succeed())
+
+		Expect(k8sClient.Get(ctx, key, m)).To(Succeed())
+		className := "fast"
+		m.Spec.Storage.StorageClassName = &className
+		Expect(k8sClient.Update(ctx, m)).NotTo(Succeed())
+	})
+
+	It("grows the PVC when storage.size is increased", func() {
+		expandable := true
+		sc := &storagev1.StorageClass{
+			ObjectMeta:           metav1.ObjectMeta{Name: "expandable"},
+			Provisioner:          "example.com/test",
+			AllowVolumeExpansion: &expandable,
+		}
+		Expect(k8sClient.Create(ctx, sc)).To(Succeed())
+		DeferCleanup(func() {
+			Expect(k8sClient.Delete(ctx, sc)).To(Succeed())
+		})
+
+		key := create("resize", minidisv1alpha1.MinidisSpec{
+			Storage: minidisv1alpha1.MinidisStorage{
+				Size:             resource.MustParse("2Gi"),
+				StorageClassName: &sc.Name,
+			},
+		})
+		reconcileOnce(key)
+
+		pvc := &corev1.PersistentVolumeClaim{
+			ObjectMeta: metav1.ObjectMeta{Name: "minidis-data-resize-0", Namespace: testNamespace},
+			Spec: corev1.PersistentVolumeClaimSpec{
+				StorageClassName: &sc.Name,
+				AccessModes:      []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
+				Resources: corev1.VolumeResourceRequirements{
+					Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("2Gi")},
+				},
+			},
+		}
+		Expect(k8sClient.Create(ctx, pvc)).To(Succeed())
+		DeferCleanup(func() {
+			Expect(k8sClient.Delete(ctx, pvc)).To(Succeed())
+		})
+		pvc.Status.Phase = corev1.ClaimBound
+		pvc.Status.Capacity = corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("2Gi")}
+		Expect(k8sClient.Status().Update(ctx, pvc)).To(Succeed())
+
+		pvcKey := types.NamespacedName{Name: pvc.Name, Namespace: testNamespace}
+		before := &corev1.PersistentVolumeClaim{}
+		Expect(k8sClient.Get(ctx, pvcKey, before)).To(Succeed())
+		reconcileOnce(key)
+		unchanged := &corev1.PersistentVolumeClaim{}
+		Expect(k8sClient.Get(ctx, pvcKey, unchanged)).To(Succeed())
+		Expect(unchanged.ResourceVersion).To(Equal(before.ResourceVersion))
+
+		m := &minidisv1alpha1.Minidis{}
+		Expect(k8sClient.Get(ctx, key, m)).To(Succeed())
+		m.Spec.Storage.Size = resource.MustParse("5Gi")
+		Expect(k8sClient.Update(ctx, m)).To(Succeed())
+		reconcileOnce(key)
+
+		grown := &corev1.PersistentVolumeClaim{}
+		Expect(k8sClient.Get(ctx, pvcKey, grown)).To(Succeed())
+		size := grown.Spec.Resources.Requests[corev1.ResourceStorage]
+		Expect(size.Cmp(resource.MustParse("5Gi"))).To(Equal(0))
 	})
 
 	It("ignores a Minidis that no longer exists", func() {

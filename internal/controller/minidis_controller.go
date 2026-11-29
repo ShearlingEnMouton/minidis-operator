@@ -23,9 +23,11 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -34,6 +36,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/recorder"
 
 	minidisv1alpha1 "github.com/ShearlingEnMouton/minidis-operator/api/v1alpha1"
+)
+
+const (
+	volumeName    = "minidis-data"
+	pvcNameFormat = volumeName + "-%s-0"
 )
 
 // MinidisReconciler reconciles a Minidis object
@@ -49,6 +56,7 @@ type MinidisReconciler struct {
 // +kubebuilder:rbac:groups=apps,resources=statefulsets,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=events.k8s.io,resources=events,verbs=create;patch
+// +kubebuilder:rbac:groups="",resources=persistentvolumeclaims,verbs=get;list;watch;update;patch
 
 func minidisLabel(m minidisv1alpha1.Minidis) map[string]string {
 	return map[string]string{
@@ -186,7 +194,7 @@ func (r *MinidisReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 			sts.Spec.VolumeClaimTemplates = []corev1.PersistentVolumeClaim{
 				{
 					ObjectMeta: v1.ObjectMeta{
-						Name: "minidis-data",
+						Name: volumeName,
 					},
 					Spec: corev1.PersistentVolumeClaimSpec{
 						StorageClassName: m.Spec.Storage.StorageClassName,
@@ -221,7 +229,7 @@ func (r *MinidisReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		c.Resources = m.Spec.Resources
 		c.VolumeMounts = []corev1.VolumeMount{
 			{
-				Name:      "minidis-data",
+				Name:      volumeName,
 				MountPath: "/data",
 			},
 		}
@@ -260,6 +268,23 @@ func (r *MinidisReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	})
 	if err != nil {
 		return ctrl.Result{}, r.reportFailure(ctx, &m, "StatefulSet", err)
+	}
+
+	pvc := &corev1.PersistentVolumeClaim{}
+	err = r.Get(ctx, types.NamespacedName{Name: fmt.Sprintf(pvcNameFormat, m.Name), Namespace: m.Namespace}, pvc)
+	if err != nil {
+		if !apierrors.IsNotFound(err) {
+			return ctrl.Result{}, r.reportFailure(ctx, &m, "PVC", err)
+		}
+	} else {
+		pvcRequest := pvc.Spec.Resources.Requests[corev1.ResourceStorage]
+		patch := client.MergeFrom(pvc.DeepCopy())
+		if m.Spec.Storage.Size.Cmp(pvcRequest) > 0 {
+			pvc.Spec.Resources.Requests[corev1.ResourceStorage] = m.Spec.Storage.Size
+			if err := r.Patch(ctx, pvc, patch); err != nil {
+				return ctrl.Result{}, r.reportFailure(ctx, &m, "PVC", err)
+			}
+		}
 	}
 
 	condition := readyCondition(&m, v1.ConditionFalse, "NotReady", "minidis pod is not ready")

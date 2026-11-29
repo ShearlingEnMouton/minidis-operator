@@ -30,8 +30,8 @@ type MinidisSpec struct {
 	// +optional
 	Version string `json:"version,omitempty"`
 	// storage configures the persistent volume that holds the AOF.
-	// It cannot be changed after creation.
-	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="storage cannot be changed after creation"
+	// size can only be increased, and storageClassName cannot be changed after creation.
+	// +kubebuilder:validation:XValidation:rule="has(self.storageClassName) == has(oldSelf.storageClassName) && (!has(self.storageClassName) || self.storageClassName == oldSelf.storageClassName)",message="storage.storageClassName cannot be changed after creation"
 	// +kubebuilder:default={}
 	// +optional
 	Storage MinidisStorage `json:"storage,omitzero"`
@@ -51,7 +51,8 @@ type MinidisSpec struct {
 
 // MinidisStorage configures the persistent volume of a minidis instance.
 type MinidisStorage struct {
-	// size is the requested size of the volume.
+	// size is the requested size of the volume. It can only be increased.
+	// +kubebuilder:validation:XValidation:rule="quantity(string(self)).compareTo(quantity(string(oldSelf))) >= 0",message="storage.size can only be increased"
 	// +kubebuilder:default="2Gi"
 	// +optional
 	Size resource.Quantity `json:"size,omitzero"`
