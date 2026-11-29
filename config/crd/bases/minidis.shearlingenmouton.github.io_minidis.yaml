@@ -151,24 +151,30 @@ spec:
                 default: {}
                 description: |-
                   storage configures the persistent volume that holds the AOF.
-                  It cannot be changed after creation.
+                  size can only be increased, and storageClassName cannot be changed after creation.
                 properties:
                   size:
                     anyOf:
                     - type: integer
                     - type: string
                     default: 2Gi
-                    description: size is the requested size of the volume.
+                    description: size is the requested size of the volume. It can
+                      only be increased.
                     pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
                     x-kubernetes-int-or-string: true
+                    x-kubernetes-validations:
+                    - message: storage.size can only be increased
+                      rule: quantity(string(self)).compareTo(quantity(string(oldSelf)))
+                        >= 0
                   storageClassName:
                     description: storageClassName is the StorageClass of the volume.
                       The cluster default is used when it is not set.
                     type: string
                 type: object
                 x-kubernetes-validations:
-                - message: storage cannot be changed after creation
-                  rule: self == oldSelf
+                - message: storage.storageClassName cannot be changed after creation
+                  rule: has(self.storageClassName) == has(oldSelf.storageClassName)
+                    && (!has(self.storageClassName) || self.storageClassName == oldSelf.storageClassName)
               version:
                 default: 1.0.0
                 description: version is the minidis image tag to run.
