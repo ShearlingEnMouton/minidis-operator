@@ -49,7 +49,7 @@ kind: Minidis
 metadata:
   name: cache
 spec:
-  version: "1.1.0"
+  version: "1.1.1"
   storage:
     size: 2Gi
   resources:
@@ -64,7 +64,7 @@ spec:
 
 | Field | Default | Description |
 | --- | --- | --- |
-| `version` | `1.1.0` | Tag of the `ghcr.io/shearlingenmouton/minidis` image to run. |
+| `version` | `1.1.1` | Tag of the `ghcr.io/shearlingenmouton/minidis` image to run. |
 | `storage.size` | `2Gi` | Size of the persistent volume that holds the AOF. It can be increased but not decreased. |
 | `storage.storageClassName` | cluster default | StorageClass of the persistent volume. It cannot be changed after creation. |
 | `resources` | none | CPU and memory requests and limits of the minidis container. |
@@ -96,7 +96,7 @@ When the operator fails to create or update one of these objects, it sets the `R
 
 ```text
 NAME             VERSION   READY   STORAGE   AGE
-minidis-sample   1.1.0     True    2Gi       5m
+minidis-sample   1.1.1     True    2Gi       5m
 ```
 
 ## License

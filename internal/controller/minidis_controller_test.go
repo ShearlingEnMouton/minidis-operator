@@ -115,7 +115,7 @@ var _ = Describe("Minidis Controller", func() {
 
 		Expect(sts.Spec.Template.Spec.Containers).To(HaveLen(1))
 		c := sts.Spec.Template.Spec.Containers[0]
-		Expect(c.Image).To(Equal("ghcr.io/shearlingenmouton/minidis:1.1.0"))
+		Expect(c.Image).To(Equal("ghcr.io/shearlingenmouton/minidis:1.1.1"))
 		fsync, ok := envValue(c, "AOF_FSYNC")
 		Expect(ok).To(BeTrue())
 		Expect(fsync.Value).To(Equal("everysec"))

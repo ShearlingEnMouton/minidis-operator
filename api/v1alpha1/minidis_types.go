@@ -26,7 +26,7 @@ import (
 // MinidisSpec defines the desired state of a minidis instance.
 type MinidisSpec struct {
 	// version is the minidis image tag to run.
-	// +kubebuilder:default="1.1.0"
+	// +kubebuilder:default="1.1.1"
 	// +optional
 	Version string `json:"version,omitempty"`
 	// storage configures the persistent volume that holds the AOF.
