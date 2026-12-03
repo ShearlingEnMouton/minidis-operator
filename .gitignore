@@ -34,3 +34,6 @@ go.work
 
 # Install manifest built by make build-installer
 dist/
+
+# Local working notes
+/docs

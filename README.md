@@ -49,7 +49,7 @@ kind: Minidis
 metadata:
   name: cache
 spec:
-  version: "1.0.0"
+  version: "1.1.0"
   storage:
     size: 2Gi
   resources:
@@ -64,7 +64,7 @@ spec:
 
 | Field | Default | Description |
 | --- | --- | --- |
-| `version` | `1.0.0` | Tag of the `ghcr.io/shearlingenmouton/minidis` image to run. |
+| `version` | `1.1.0` | Tag of the `ghcr.io/shearlingenmouton/minidis` image to run. |
 | `storage.size` | `2Gi` | Size of the persistent volume that holds the AOF. It can be increased but not decreased. |
 | `storage.storageClassName` | cluster default | StorageClass of the persistent volume. It cannot be changed after creation. |
 | `resources` | none | CPU and memory requests and limits of the minidis container. |
@@ -81,8 +81,10 @@ The other fields can be updated; the operator applies the change to the Stateful
 For a `Minidis` named `<name>`, the operator creates the following objects in the same namespace:
 
 - a StatefulSet `<name>` with one replica, which mounts a persistent volume claim `minidis-data` at `/data`
-- a Service `<name>` that exposes port 3131 inside the cluster
+- a Service `<name>` that exposes two named ports inside the cluster: `resp` (3131) for clients and `metrics` (9131) for the Prometheus endpoint of minidis
 - a headless Service `<name>-headless`, which governs the StatefulSet and gives the pod a stable DNS name
+
+The metrics endpoint exists in minidis 1.1.0 and later. With an earlier `version`, the `metrics` port is created but nothing listens on it. The endpoint has no authentication, so restrict access to it with a NetworkPolicy if other workloads in the cluster must not read it.
 
 These objects are owned by the `Minidis` resource and are deleted with it. The persistent volume claim is not owned by it, so the data is kept after the resource is deleted.
 
@@ -94,7 +96,7 @@ When the operator fails to create or update one of these objects, it sets the `R
 
 ```text
 NAME             VERSION   READY   STORAGE   AGE
-minidis-sample   1.0.0     True    2Gi       5m
+minidis-sample   1.1.0     True    2Gi       5m
 ```
 
 ## License

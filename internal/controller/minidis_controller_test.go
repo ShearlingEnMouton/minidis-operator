@@ -88,8 +88,12 @@ var _ = Describe("Minidis Controller", func() {
 		Expect(k8sClient.Get(ctx, key, svc)).To(Succeed())
 		Expect(svc.Spec.Type).To(Equal(corev1.ServiceTypeClusterIP))
 		Expect(svc.Spec.Selector).To(Equal(minidisLabel(*m)))
-		Expect(svc.Spec.Ports).To(HaveLen(1))
+		Expect(svc.Spec.Ports).To(HaveLen(2))
+		Expect(svc.Spec.Ports[0].Name).To(Equal("resp"))
 		Expect(svc.Spec.Ports[0].Port).To(BeEquivalentTo(3131))
+		Expect(svc.Spec.Ports[1].Name).To(Equal("metrics"))
+		Expect(svc.Spec.Ports[1].Port).To(BeEquivalentTo(9131))
+		Expect(svc.Spec.Ports[1].TargetPort.IntValue()).To(Equal(9131))
 		Expect(metav1.IsControlledBy(svc, m)).To(BeTrue())
 
 		headless := &corev1.Service{}
@@ -97,6 +101,8 @@ var _ = Describe("Minidis Controller", func() {
 		Expect(k8sClient.Get(ctx, headlessKey, headless)).To(Succeed())
 		Expect(headless.Spec.ClusterIP).To(Equal(corev1.ClusterIPNone))
 		Expect(headless.Spec.Selector).To(Equal(minidisLabel(*m)))
+		Expect(headless.Spec.Ports).To(HaveLen(1))
+		Expect(headless.Spec.Ports[0].Port).To(BeEquivalentTo(3131))
 		Expect(metav1.IsControlledBy(headless, m)).To(BeTrue())
 
 		sts := &appsv1.StatefulSet{}
@@ -109,12 +115,22 @@ var _ = Describe("Minidis Controller", func() {
 
 		Expect(sts.Spec.Template.Spec.Containers).To(HaveLen(1))
 		c := sts.Spec.Template.Spec.Containers[0]
-		Expect(c.Image).To(Equal("ghcr.io/shearlingenmouton/minidis:1.0.0"))
+		Expect(c.Image).To(Equal("ghcr.io/shearlingenmouton/minidis:1.1.0"))
 		fsync, ok := envValue(c, "AOF_FSYNC")
 		Expect(ok).To(BeTrue())
 		Expect(fsync.Value).To(Equal("everysec"))
 		_, ok = envValue(c, "REQUIREPASS")
 		Expect(ok).To(BeFalse())
+		exposePort, ok := envValue(c, "EXPOSE_PORT")
+		Expect(ok).To(BeTrue())
+		Expect(exposePort.Value).To(Equal("3131"))
+		metricsPort, ok := envValue(c, "METRICS_PORT")
+		Expect(ok).To(BeTrue())
+		Expect(metricsPort.Value).To(Equal("9131"))
+		Expect(c.Ports).To(ConsistOf(
+			And(HaveField("Name", "resp"), HaveField("ContainerPort", BeEquivalentTo(3131))),
+			And(HaveField("Name", "metrics"), HaveField("ContainerPort", BeEquivalentTo(9131))),
+		))
 		Expect(c.VolumeMounts).To(ContainElement(HaveField("MountPath", "/data")))
 
 		Expect(sts.Spec.VolumeClaimTemplates).To(HaveLen(1))
@@ -215,13 +231,13 @@ var _ = Describe("Minidis Controller", func() {
 
 		m := &minidisv1alpha1.Minidis{}
 		Expect(k8sClient.Get(ctx, key, m)).To(Succeed())
-		m.Spec.Version = "1.1.0"
+		m.Spec.Version = "1.2.0"
 		Expect(k8sClient.Update(ctx, m)).To(Succeed())
 		reconcileOnce(key)
 
 		sts := &appsv1.StatefulSet{}
 		Expect(k8sClient.Get(ctx, key, sts)).To(Succeed())
-		Expect(sts.Spec.Template.Spec.Containers[0].Image).To(Equal("ghcr.io/shearlingenmouton/minidis:1.1.0"))
+		Expect(sts.Spec.Template.Spec.Containers[0].Image).To(Equal("ghcr.io/shearlingenmouton/minidis:1.2.0"))
 	})
 
 	It("reports a failed reconcile in the Ready condition and as an event", func() {

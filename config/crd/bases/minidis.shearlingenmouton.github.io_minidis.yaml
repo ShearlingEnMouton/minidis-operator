@@ -176,7 +176,7 @@ spec:
                   rule: has(self.storageClassName) == has(oldSelf.storageClassName)
                     && (!has(self.storageClassName) || self.storageClassName == oldSelf.storageClassName)
               version:
-                default: 1.0.0
+                default: 1.1.0
                 description: version is the minidis image tag to run.
                 type: string
             type: object
