@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -40,6 +41,8 @@ import (
 
 const (
 	volumeName    = "minidis-data"
+	clientPort    = 3131
+	metricsPort   = 9131
 	pvcNameFormat = volumeName + "-%s-0"
 )
 
@@ -112,9 +115,16 @@ func (r *MinidisReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		service.Spec.Selector = minidisLabel(m)
 		service.Spec.Ports = []corev1.ServicePort{
 			{
+				Name:       "resp",
 				Protocol:   corev1.ProtocolTCP,
-				Port:       3131,
-				TargetPort: intstr.FromInt32(3131),
+				Port:       clientPort,
+				TargetPort: intstr.FromInt32(clientPort),
+			},
+			{
+				Name:       "metrics",
+				Protocol:   corev1.ProtocolTCP,
+				Port:       metricsPort,
+				TargetPort: intstr.FromInt32(metricsPort),
 			},
 		}
 		return nil
@@ -140,8 +150,8 @@ func (r *MinidisReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		headless.Spec.Ports = []corev1.ServicePort{
 			{
 				Protocol:   corev1.ProtocolTCP,
-				Port:       3131,
-				TargetPort: intstr.FromInt32(3131),
+				Port:       clientPort,
+				TargetPort: intstr.FromInt32(clientPort),
 			},
 		}
 		return nil
@@ -159,7 +169,11 @@ func (r *MinidisReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	stsEnv := []corev1.EnvVar{
 		{
 			Name:  "EXPOSE_PORT",
-			Value: "3131",
+			Value: strconv.Itoa(clientPort),
+		},
+		{
+			Name:  "METRICS_PORT",
+			Value: strconv.Itoa(metricsPort),
 		},
 		{
 			Name:  "BIND_ADDR",
@@ -221,7 +235,13 @@ func (r *MinidisReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		c.ImagePullPolicy = corev1.PullIfNotPresent
 		c.Ports = []corev1.ContainerPort{
 			{
-				ContainerPort: 3131,
+				Name:          "resp",
+				ContainerPort: clientPort,
+				Protocol:      corev1.ProtocolTCP,
+			},
+			{
+				Name:          "metrics",
+				ContainerPort: metricsPort,
 				Protocol:      corev1.ProtocolTCP,
 			},
 		}
@@ -255,7 +275,7 @@ func (r *MinidisReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		c.ReadinessProbe = &corev1.Probe{
 			ProbeHandler: corev1.ProbeHandler{
 				TCPSocket: &corev1.TCPSocketAction{
-					Port: intstr.FromInt32(3131),
+					Port: intstr.FromInt32(clientPort),
 				},
 			},
 			InitialDelaySeconds: 5,
