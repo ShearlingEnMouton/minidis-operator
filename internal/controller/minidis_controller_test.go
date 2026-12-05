@@ -87,6 +87,7 @@ var _ = Describe("Minidis Controller", func() {
 		svc := &corev1.Service{}
 		Expect(k8sClient.Get(ctx, key, svc)).To(Succeed())
 		Expect(svc.Spec.Type).To(Equal(corev1.ServiceTypeClusterIP))
+		Expect(svc.Labels).To(Equal(minidisLabel(*m)))
 		Expect(svc.Spec.Selector).To(Equal(minidisLabel(*m)))
 		Expect(svc.Spec.Ports).To(HaveLen(2))
 		Expect(svc.Spec.Ports[0].Name).To(Equal("resp"))
@@ -100,6 +101,7 @@ var _ = Describe("Minidis Controller", func() {
 		headlessKey := types.NamespacedName{Name: key.Name + "-headless", Namespace: testNamespace}
 		Expect(k8sClient.Get(ctx, headlessKey, headless)).To(Succeed())
 		Expect(headless.Spec.ClusterIP).To(Equal(corev1.ClusterIPNone))
+		Expect(headless.Labels).To(Equal(minidisLabel(*m)))
 		Expect(headless.Spec.Selector).To(Equal(minidisLabel(*m)))
 		Expect(headless.Spec.Ports).To(HaveLen(1))
 		Expect(headless.Spec.Ports[0].Port).To(BeEquivalentTo(3131))
@@ -110,6 +112,7 @@ var _ = Describe("Minidis Controller", func() {
 		Expect(metav1.IsControlledBy(sts, m)).To(BeTrue())
 		Expect(*sts.Spec.Replicas).To(BeEquivalentTo(1))
 		Expect(sts.Spec.ServiceName).To(Equal(headlessKey.Name))
+		Expect(sts.Labels).To(Equal(minidisLabel(*m)))
 		Expect(sts.Spec.Selector.MatchLabels).To(Equal(minidisLabel(*m)))
 		Expect(sts.Spec.Template.Labels).To(Equal(minidisLabel(*m)))
 

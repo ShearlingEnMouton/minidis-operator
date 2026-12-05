@@ -112,6 +112,7 @@ func (r *MinidisReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 			return err
 		}
 		service.Spec.Type = corev1.ServiceTypeClusterIP
+		service.Labels = minidisLabel(m)
 		service.Spec.Selector = minidisLabel(m)
 		service.Spec.Ports = []corev1.ServicePort{
 			{
@@ -146,6 +147,7 @@ func (r *MinidisReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		if headless.CreationTimestamp.IsZero() {
 			headless.Spec.ClusterIP = corev1.ClusterIPNone
 		}
+		headless.Labels = minidisLabel(m)
 		headless.Spec.Selector = minidisLabel(m)
 		headless.Spec.Ports = []corev1.ServicePort{
 			{
@@ -200,6 +202,7 @@ func (r *MinidisReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		if err := controllerutil.SetControllerReference(&m, sts, r.Scheme); err != nil {
 			return err
 		}
+		sts.Labels = minidisLabel(m)
 		if sts.CreationTimestamp.IsZero() {
 			sts.Spec.Selector = &v1.LabelSelector{
 				MatchLabels: minidisLabel(m),
